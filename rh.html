@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RH · Atualização cadastral Freedom</title>
+<link rel="stylesheet" href="estilo.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  .wrap{max-width:980px}
+  .contas{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+  @media (max-width:640px){.contas{grid-template-columns:1fr 1fr}}
+  .conta{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;box-shadow:var(--sombra);cursor:pointer;text-align:left}
+  .conta .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+  .conta .r{font-size:12px;color:var(--tx3);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .conta.on{outline:2px solid var(--tx)}
+  .barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .barra input{flex:1;min-width:180px;padding:11px 12px;border:1px solid var(--ln2);border-radius:12px;background:var(--sf)}
+  .pessoa{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--ln);flex-wrap:wrap}
+  .pessoa:first-child{border-top:0;padding-top:0}
+  .pessoa .nm{flex:1;min-width:180px}
+  .pessoa .nm b{display:block;font-size:15px}
+  .pessoa .nm span{font-size:12.5px;color:var(--tx3)}
+  .acoes{display:flex;gap:6px;flex-wrap:wrap}
+  .ficha{width:100%;border-collapse:collapse;font-size:13.5px}
+  .ficha th{text-align:left;color:var(--tx3);font-weight:700;font-size:12px;padding:6px 8px 6px 0;width:38%;vertical-align:top}
+  .ficha td{padding:6px 0;border-bottom:1px solid var(--ln)}
+  .ficha tr:last-child td{border-bottom:0}
+  .sec-tit{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--tx3);margin:14px 0 4px}
+  .arq{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--ln)}
+  .arq:first-of-type{border-top:0}
+  .arq .t{flex:1;min-width:0;font-size:13.5px}
+  .arq .t span{display:block;font-size:12px;color:var(--tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .previa{max-width:100%;max-height:60vh;display:block;margin:0 auto;border-radius:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="topo"></div>
+
+  <!-- login da RH (só no modo nuvem) -->
+  <div class="card" id="login" hidden style="max-width:420px;margin:30px auto">
+    <h2 style="margin:0 0 4px;font-size:19px">Entrar</h2>
+    <p class="muted" style="margin:0 0 14px;font-size:14px">Área do RH · atualização cadastral</p>
+    <form id="fLogin">
+      <div class="campo"><label for="lEmail">E-mail</label><input id="lEmail" type="email" autocomplete="username" required></div>
+      <div class="campo"><label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password" required></div>
+      <button class="botao lar" type="submit">Entrar</button>
+    </form>
+  </div>
+
+  <div id="app">
+  <div class="card" id="resumo" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"></div>
+
+  <div class="contas" id="contas"></div>
+
+  <div class="barra">
+    <input id="busca" type="search" placeholder="Procurar por nome…" aria-label="Procurar">
+    <button class="botao peq" id="nova">+ Nova pessoa</button>
+    <button class="botao sec peq" id="varias">+ Várias de uma vez</button>
+    <button class="botao sec peq" id="linkTodos">📲 Link para todos</button>
+    <button class="botao sec peq" id="planilha">⤓ Planilha (Excel)</button>
+    <button class="botao sec peq" id="tudo">⤓ Baixar tudo (.zip)</button>
+  </div>
+
+  <div class="card" id="lista"></div>
+
+  <div class="demo" id="rodapeTeste">Dados de teste guardados só neste navegador · <button class="linkbtn" style="font-size:11.5px" id="apagarTeste">apagar dados de teste</button></div>
+  <div class="demo" id="rodapeNuvem" hidden><button class="linkbtn" id="sair">Sair</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="comum.js"></script>
+<script>
+  document.getElementById("topo").innerHTML = topoHTML("Atualização cadastral · RH", "Quem enviou, conferência e download");
+  const $ = id => document.getElementById(id);
+  const LINK_FORM = new URL("cadastro.html", location.href).href; // endereço da tela do funcionário
+
+  let filtro = "todos", lista = [];
+  const sem = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+  /* ---------- lista ---------- */
+  async function desenhar(){
+    try { lista = await CAD.pessoas(); }
+    catch(err){ $("lista").innerHTML = `<div class="aviso ruim"><span>⚠</span><div>Não consegui carregar: ${esc(err.message)}</div></div>`; return; }
+    const conta = s => lista.filter(p => p.situacao === s).length;
+    // resumo: quantos já enviaram (desconsidera acesso desativado)
+    const ativos = lista.filter(p => p.ativo);
+    const enviaram = ativos.filter(p => p.ultimo).length, faltam = ativos.length - enviaram;
+    const pct = ativos.length ? Math.round(enviaram / ativos.length * 100) : 0;
+    $("resumo").innerHTML = `
+      <div style="flex:1;min-width:200px">
+        <div style="font-size:20px;font-weight:800">${enviaram} de ${ativos.length} já enviaram</div>
+        <div style="height:8px;background:var(--sf3);border-radius:99px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--verde);border-radius:99px"></div></div>
+      </div>
+      ${faltam ? `<button class="botao sec peq" id="verFaltam">Ver quem não enviou (${faltam})</button>` : (ativos.length ? `<span class="chip ok">✓ Todos enviaram</span>` : "")}`;
+    const vf = $("verFaltam");
+    if (vf) vf.onclick = () => { filtro = "Aguardando"; $("busca").value = ""; desenhar(); $("lista").scrollIntoView({behavior:"smooth"}); };
+    const cards = [
+      ["Enviado",    "Para conferir",    "var(--laranja)"],
+      ["Aguardando", "Não enviaram",     "var(--tx2)"],
+      ["Corrigir",   "Pediu correção",   "var(--vermelho)"],
+      ["Conferido",  "Conferidos",       "var(--verde)"],
+    ];
+    $("contas").innerHTML = cards.map(([s, r, cor]) =>
+      `<button class="conta ${filtro === s ? "on" : ""}" data-f="${s}"><div class="v" style="color:${cor}">${conta(s)}</div><div class="r">${r}</div></button>`).join("");
+    document.querySelectorAll(".conta").forEach(b => b.onclick = () => { filtro = filtro === b.dataset.f ? "todos" : b.dataset.f; desenhar(); });
+
+    const q = sem($("busca").value.trim());
+    const mostrar = lista.filter(p => (filtro === "todos" || p.situacao === filtro) && (!q || sem(p.nome).includes(q)));
+    const ordem = {Enviado:0, Corrigir:1, Aguardando:2, Conferido:3, Inativo:4}; // "para conferir" primeiro
+    mostrar.sort((a, b) => ordem[a.situacao] - ordem[b.situacao] || a.nome.localeCompare(b.nome, "pt-BR"));
+
+    const box = $("lista");
+    if (!lista.length){ box.innerHTML = `<div class="muted" style="text-align:center;padding:12px">Ninguém cadastrado ainda. Use <b>+ Várias de uma vez</b> para colar a lista com o nome completo de todo mundo.</div>`; return; }
+    if (!mostrar.length){ box.innerHTML = `<div class="muted" style="text-align:center;padding:12px">Ninguém neste filtro.</div>`; return; }
+    box.innerHTML = "";
+    mostrar.forEach(p => {
+      const s = SITUACAO[p.situacao];
+      const el = document.createElement("div");
+      el.className = "pessoa";
+      el.innerHTML = `
+        <div class="nm"><b>${esc(p.nome)}</b>${p.ultimo ? `<span>enviou em ${fmtDH(p.ultimo.criado)}</span>` : ""}</div>
+        <span class="chip ${s.chip}">${esc(s.texto)}</span>
+        <div class="acoes">
+          ${p.ultimo ? `<button class="botao peq ${p.situacao === "Enviado" ? "" : "sec"}" data-ver>${p.situacao === "Enviado" ? "Conferir" : "Ver dados"}</button>` : ""}
+          <button class="botao sec peq" data-zap>📲 WhatsApp</button>
+          <button class="botao sec peq" data-mais aria-label="Mais opções">⋯</button>
+        </div>`;
+      const ver = el.querySelector("[data-ver]");
+      if (ver) ver.onclick = () => verDados(p);
+      el.querySelector("[data-zap]").onclick = () => compartilhar(p);
+      el.querySelector("[data-mais]").onclick = () => maisOpcoes(p);
+      box.appendChild(el);
+    });
+  }
+  $("busca").addEventListener("input", desenhar);
+
+  /* ---------- compartilhar no WhatsApp ---------- */
+  function mensagem(p){
+    const ola = p ? `Olá, ${p.nome.split(" ")[0]}! ` : "Olá! ";
+    return `${ola}Precisamos atualizar seu cadastro na Freedom (RG, CPF, CNH se tiver e comprovante de residência).\n\n` +
+           `É só tocar no link e entrar com seu nome completo${p ? ` (${p.nome})` : ""}:\n${LINK_FORM}`;
+  }
+  function compartilhar(p){
+    if (p && !p.ativo){ toast("O acesso desta pessoa está desativado. Use ⋯ para reativar."); return; }
+    janela({
+      titulo: p ? `Enviar para ${p.nome.split(" ")[0]}` : "Link para todos",
+      html: `${p ? `<div class="aviso ok"><span>✓</span><div><b>${esc(p.nome)}</b></div></div>` :
+                  `<div class="aviso info"><span>👥</span><div>Mensagem geral, para mandar no grupo. Cada um entra com o próprio nome completo.</div></div>`}
+        <button class="botao lar" data-zap style="background:#1fa855;font-size:16px;padding:16px">📲 Compartilhar no WhatsApp</button>
+        <div class="leg" style="margin:8px 2px 14px">Abre o WhatsApp com a mensagem pronta; é só escolher ${p ? "a pessoa" : "o grupo ou as pessoas"} e enviar.</div>
+        <div class="campo"><label for="msg">Mensagem</label><textarea id="msg" rows="6" readonly>${esc(mensagem(p))}</textarea></div>`,
+      aoAbrir: f => f.querySelector("[data-zap]").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(mensagem(p)), "_blank", "noopener"),
+      botoes: [
+        {txt:"Copiar mensagem", cls:"sec", acao: async () => {
+          try { await navigator.clipboard.writeText(mensagem(p)); toast("Mensagem copiada."); }
+          catch(e){ toast("Não deu para copiar. Selecione o texto e copie."); return false; }
+        }},
+        {txt:"Fechar", cls:"sec"},
+      ],
+    });
+  }
+  $("linkTodos").onclick = () => compartilhar(null);
+
+  /* ---------- nova pessoa ---------- */
+  const avisoNome = `<div class="leg" style="margin-top:4px">Nome completo <b>igual ao documento</b>: é o que a pessoa vai digitar para entrar (maiúscula e acento não importam).</div>`;
+  $("nova").onclick = () => janela({
+    titulo: "Nova pessoa",
+    html: `<div class="campo"><label for="nNome">Nome completo</label><input id="nNome" maxlength="120" autocomplete="off">${avisoNome}</div>`,
+    aoAbrir: f => f.querySelector("#nNome").focus(),
+    botoes: [
+      {txt:"Cancelar", cls:"sec"},
+      {txt:"Cadastrar", acao: async f => {
+        const nome = limparNome(f.querySelector("#nNome").value);
+        if (nome.split(" ").length < 2){ toast("Escreva o nome completo, com sobrenome."); return false; }
+        try { var p = await CAD.novaPessoa(nome); }
+        catch(err){ toast(err.message === "Nome repetido" ? "Já existe alguém com esse nome. Use o nome completo para diferenciar." : err.message); return false; }
+        await desenhar();
+        setTimeout(() => compartilhar(p), 0); // já abre o "Compartilhar no WhatsApp"
+      }},
+    ],
+  });
+
+  /* ---------- várias pessoas de uma vez ---------- */
+  $("varias").onclick = () => janela({
+    titulo: "Várias pessoas de uma vez",
+    html: `<div class="campo"><label for="vNomes">Nome completo, um por linha (pode colar do Excel)</label>
+        <textarea id="vNomes" rows="8" placeholder="Maria Aparecida da Silva&#10;João Carlos Pereira&#10;…"></textarea>${avisoNome}</div>
+      <div class="leg">Depois, mande o link pelo botão <b>📲 Link para todos</b> (grupo) ou <b>📲 WhatsApp</b> de cada pessoa.</div>`,
+    aoAbrir: f => f.querySelector("#vNomes").focus(),
+    botoes: [
+      {txt:"Cancelar", cls:"sec"},
+      {txt:"Cadastrar todos", acao: async f => {
+        const nomes = f.querySelector("#vNomes").value.split(/\r?\n/).map(l => limparNome(l.split(/[;\t]/)[0])).filter(n => n.length >= 3);
+        if (!nomes.length){ toast("Cole pelo menos um nome."); return false; }
+        let novos = 0; const pulados = [];
+        for (const nome of nomes){
+          if (nome.split(" ").length < 2){ pulados.push(`${nome} (sem sobrenome)`); continue; }
+          try { await CAD.novaPessoa(nome); novos++; }
+          catch(err){ pulados.push(err.message === "Nome repetido" ? `${nome} (já existe)` : `${nome} (${err.message})`); }
+        }
+        await desenhar();
+        if (pulados.length) janela({titulo:`${novos} cadastrada(s)`, html:`<div class="aviso"><span>⚠</span><div>Não entraram:<br>${pulados.map(esc).join("<br>")}</div></div>`, botoes:[{txt:"Ok"}]});
+        else toast(`${novos} pessoa(s) cadastrada(s).`);
+      }},
+    ],
+  });
+
+  /* ---------- ⋯ mais opções ---------- */
+  function maisOpcoes(p){
+    janela({
+      titulo: p.nome,
+      html: `<div class="campo"><label for="oNome">Nome completo</label><input id="oNome" maxlength="120" value="${esc(p.nome)}">${avisoNome}</div>`,
+      botoes: [
+        p.ativo
+          ? {txt:"Desativar acesso", cls:"sec", acao: async () => { await CAD.ativar(p.id, false); toast("Acesso desativado."); desenhar(); }}
+          : {txt:"Reativar acesso", cls:"sec", acao: async () => { await CAD.ativar(p.id, true); toast("Acesso reativado."); desenhar(); }},
+        {txt:"Salvar", acao: async f => {
+          const nome = limparNome(f.querySelector("#oNome").value);
+          if (nome.split(" ").length < 2){ toast("Escreva o nome completo, com sobrenome."); return false; }
+          try {
+            if (nome !== p.nome) await CAD.renomear(p.id, nome);
+          } catch(err){ toast(err.message === "Nome repetido" ? "Já existe alguém com esse nome." : err.message); return false; }
+          toast("Salvo."); desenhar();
+        }},
+      ],
+    });
+  }
+
+  /* ---------- ver / conferir dados ---------- */
+  function nomeArquivo(p, k, orig){
+    const ext = (String(orig || "").match(/\.[a-z0-9]{2,5}$/i) || [".jpg"])[0].toLowerCase();
+    return `${p.nome} - ${ARQUIVOS[k]}${ext}`.replace(/[\\/:*?"<>|]/g, "");
+  }
+  function baixarBlob(blob, nome){
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function fichaTexto(p, e){
+    const l = [
+      `ATUALIZAÇÃO CADASTRAL — ${p.nome}`, `Enviado em: ${fmtDH(e.criado)}`, ``,
+      `RG: ${e.rg.numero}  Órgão: ${e.rg.orgao}/${e.rg.uf}  Emissão: ${fmtDataISO(e.rg.emissao)}`,
+      `CPF: ${e.cpf}`,
+      `CNH: ${e.cnh ? `${e.cnh.numero}  Categoria: ${e.cnh.categoria}  Validade: ${fmtDataISO(e.cnh.validade)}` : "não tem"}`,
+      `Endereço: ${e.endereco.rua}, ${e.endereco.numero}${e.endereco.complemento ? " - " + e.endereco.complemento : ""}`,
+      `          ${e.endereco.bairro} - ${e.endereco.cidade}/${e.endereco.uf} - CEP ${e.endereco.cep}`,
+      e.obs ? `Observação: ${e.obs}` : "",
+    ];
+    return l.filter(x => x !== "").join("\r\n");
+  }
+  async function baixarZip(p, e){
+    if (!window.JSZip){ toast("Não carregou o compactador. Baixe os arquivos um a um."); return; }
+    const zip = new JSZip();
+    zip.file(`${p.nome} - dados.txt`.replace(/[\\/:*?"<>|]/g, ""), fichaTexto(p, e));
+    for (const k of Object.keys(e.arquivos || {})){
+      const b = await CAD.arquivo(e.id, k);
+      if (b) zip.file(nomeArquivo(p, k, e.arquivos[k].nome), b);
+    }
+    baixarBlob(await zip.generateAsync({type:"blob"}), `${p.nome} - cadastro.zip`.replace(/[\\/:*?"<>|]/g, ""));
+  }
+
+  function verDados(p){
+    const e = p.ultimo;
+    const linha = (r, v) => `<tr><th>${r}</th><td>${v}</td></tr>`;
+    const hoje = new Date().toISOString().slice(0, 10);
+    const cnhVencida = e.cnh && e.cnh.validade < hoje;
+    const arqs = Object.keys(ARQUIVOS).filter(k => e.arquivos && e.arquivos[k]);
+    const s = SITUACAO[p.situacao];
+    janela({
+      titulo: p.nome,
+      html: `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="chip ${s.chip}">${esc(s.texto)}</span><span class="leg">enviado em ${fmtDH(e.criado)}</span></div>
+        ${e.status === "Corrigir" ? `<div class="resposta"><b>Pedido de correção · ${fmtDH(e.conferido)}</b>${esc(e.motivo)}</div>` : ""}
+        <div class="sec-tit">Documentos</div>
+        <table class="ficha">
+          ${linha("RG", `${esc(e.rg.numero)} · ${esc(e.rg.orgao)}/${esc(e.rg.uf)}`)}
+          ${linha("Emissão do RG", esc(fmtDataISO(e.rg.emissao)))}
+          ${linha("CPF", esc(e.cpf))}
+          ${linha("CNH", e.cnh ? `${esc(e.cnh.numero)} · cat. ${esc(e.cnh.categoria)} · validade ${esc(fmtDataISO(e.cnh.validade))}${cnhVencida ? ` <span class="chip ruim">vencida</span>` : ""}` : "Não tem")}
+        </table>
+        <div class="sec-tit">Endereço</div>
+        <table class="ficha">
+          ${linha("Rua", `${esc(e.endereco.rua)}, ${esc(e.endereco.numero)}${e.endereco.complemento ? " · " + esc(e.endereco.complemento) : ""}`)}
+          ${linha("Bairro", esc(e.endereco.bairro))}
+          ${linha("Cidade", `${esc(e.endereco.cidade)}/${esc(e.endereco.uf)}`)}
+          ${linha("CEP", esc(e.endereco.cep))}
+        </table>
+        ${e.obs ? `<div class="resposta"><b>Observação da pessoa</b>${esc(e.obs)}</div>` : ""}
+        <div class="sec-tit">Arquivos</div>
+        ${arqs.map(k => `<div class="arq"><div class="t"><b>${esc(ARQUIVOS[k])}</b><span>${esc(e.arquivos[k].nome)} · ${e.arquivos[k].kb} KB</span></div>
+            <button class="botao sec peq" data-olhar="${k}">Ver</button><button class="botao sec peq" data-baixar="${k}" aria-label="Baixar">⤓</button></div>`).join("")}
+        <button class="botao sec lar" data-zip style="margin-top:10px">⤓ Baixar tudo (.zip)</button>`,
+      aoAbrir: f => {
+        f.querySelectorAll("[data-baixar]").forEach(b => b.onclick = async () => {
+          const k = b.dataset.baixar, blob = await CAD.arquivo(e.id, k);
+          blob ? baixarBlob(blob, nomeArquivo(p, k, e.arquivos[k].nome)) : toast("Arquivo não encontrado.");
+        });
+        f.querySelectorAll("[data-olhar]").forEach(b => b.onclick = async () => {
+          const k = b.dataset.olhar, blob = await CAD.arquivo(e.id, k);
+          if (!blob){ toast("Arquivo não encontrado."); return; }
+          const url = URL.createObjectURL(blob);
+          if (/pdf/.test(blob.type)){ window.open(url, "_blank", "noopener"); return; }
+          janela({titulo: ARQUIVOS[k], html: `<img class="previa" src="${url}" alt="${esc(ARQUIVOS[k])}">`, botoes:[{txt:"Fechar", cls:"sec"}]});
+        });
+        f.querySelector("[data-zip]").onclick = () => baixarZip(p, e);
+      },
+      botoes: e.status === "Enviado" ? [
+        {txt:"Pedir correção", cls:"sec", acao: () => { pedirCorrecao(p, e); }},
+        {txt:"✓ Conferido", acao: async () => { await CAD.conferir(e.id, "Conferido"); toast("Marcado como conferido."); desenhar(); }},
+      ] : [{txt:"Fechar", cls:"sec"}],
+    });
+  }
+
+  function pedirCorrecao(p, e){
+    const prontos = ["A foto do RG está ilegível. Tire outra com boa luz.", "O comprovante de residência tem mais de 90 dias.", "Falta o verso do RG.", "A CNH está vencida."];
+    janela({
+      titulo: `Pedir correção · ${p.nome.split(" ")[0]}`,
+      html: `<div class="campo"><label for="mot">O que precisa corrigir? (a pessoa vê este texto)</label><textarea id="mot" maxlength="500"></textarea></div>
+        <div class="leg" style="margin-bottom:6px">Atalhos:</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${prontos.map(t => `<button class="chip neutro" style="border:0;cursor:pointer" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`,
+      aoAbrir: f => f.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
+        const m = f.querySelector("#mot"); m.value = (m.value ? m.value + " " : "") + b.dataset.t; m.focus();
+      }),
+      botoes: [
+        {txt:"Voltar", cls:"sec"},
+        {txt:"Enviar pedido", acao: async f => {
+          const m = f.querySelector("#mot").value.trim();
+          if (m.length < 5){ toast("Escreva o que precisa corrigir."); return false; }
+          await CAD.conferir(e.id, "Corrigir", m);
+          toast("Pedido de correção registrado. Avise a pessoa para entrar de novo com o nome completo.");
+          desenhar();
+        }},
+      ],
+    });
+  }
+
+  /* ---------- planilha com todos (CSV que abre no Excel) ---------- */
+  function montarPlanilha(pes){
+    const cab = ["Nome","Situação","Enviado em","RG","Órgão","UF RG","Emissão RG","CPF","CNH","Categoria CNH","Validade CNH","CEP","Rua","Número","Complemento","Bairro","Cidade","UF","Observação","Conferido em","Motivo da correção"];
+    const cel = v => { const t = String(v == null ? "" : v); return !/^="[^";\r\n]*"$/.test(t) && /[";\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const linhas = pes.map(p => {
+      const e = p.ultimo || {}, rg = e.rg || {}, cnh = e.cnh || {}, en = e.endereco || {};
+      // ="..." para o Excel não comer os zeros do CPF/CNH/CEP
+      const txt = v => v ? `="${v}"` : "";
+      return [p.nome, SITUACAO[p.situacao].texto, e.criado ? fmtDH(e.criado) : "",
+        txt(rg.numero), rg.orgao, rg.uf, fmtDataISO(rg.emissao), txt(e.cpf), txt(cnh.numero), cnh.categoria, fmtDataISO(cnh.validade),
+        txt(en.cep), en.rua, en.numero, en.complemento, en.bairro, en.cidade, en.uf, e.obs, e.conferido ? fmtDH(e.conferido) : "", e.motivo].map(cel).join(";");
+    });
+    return "\ufeff" + [cab.join(";"), ...linhas].join("\r\n");
+  }
+  const hojeArq = () => { const d = new Date(); return `${d.getFullYear()}-${dois(d.getMonth()+1)}-${dois(d.getDate())}`; };
+  $("planilha").onclick = async () => {
+    baixarBlob(new Blob([montarPlanilha(await CAD.pessoas())], {type:"text/csv;charset=utf-8"}), `atualizacao-cadastral-${hojeArq()}.csv`);
+  };
+
+  /* ---------- baixar tudo: planilha + 1 pasta por pessoa ---------- */
+  $("tudo").onclick = async () => {
+    if (!window.JSZip){ toast("Não carregou o compactador. Confira a internet."); return; }
+    const pes = await CAD.pessoas();
+    const comEnvio = pes.filter(p => p.ultimo);
+    if (!comEnvio.length){ toast("Ninguém enviou ainda."); return; }
+    const botao = $("tudo"); botao.disabled = true; botao.textContent = "Montando…";
+    try {
+      const zip = new JSZip();
+      const limpa = t => String(t || "").replace(/[\\/:*?"<>|]/g, "").trim();
+      zip.file(`Planilha - todos.csv`, montarPlanilha(pes));
+      for (const p of comEnvio){
+        const pasta = zip.folder(limpa(p.nome));
+        pasta.file("dados.txt", fichaTexto(p, p.ultimo));
+        for (const k of Object.keys(p.ultimo.arquivos || {})){
+          const b = await CAD.arquivo(p.ultimo.id, k);
+          if (b) pasta.file(nomeArquivo(p, k, p.ultimo.arquivos[k].nome), b);
+        }
+      }
+      baixarBlob(await zip.generateAsync({type:"blob"}), `atualizacao-cadastral-${hojeArq()}.zip`);
+      toast(`${comEnvio.length} pessoa(s) no arquivo.`);
+    } finally { botao.disabled = false; botao.textContent = "⤓ Baixar tudo (.zip)"; }
+  };
+
+  $("apagarTeste").onclick = async () => { if (confirm("Apagar todas as pessoas e envios de TESTE deste navegador?")){ await apagarTudoTeste(); location.reload(); } };
+
+  /* ---------- início: modo nuvem pede login; modo teste vai direto ---------- */
+  (async () => {
+    if (!NUVEM){ desenhar(); return; }
+    $("rodapeTeste").hidden = true; $("rodapeNuvem").hidden = false;
+    $("sair").onclick = async () => { await CAD.sair(); location.reload(); };
+    const entrarApp = async () => {
+      const {data} = await sb.rpc("cad_sou_rh");
+      if (!data){ await CAD.sair(); $("app").hidden = true; $("login").hidden = false; toast("Este e-mail não tem acesso à área do RH."); return; }
+      $("login").hidden = true; $("app").hidden = false; desenhar();
+    };
+    $("fLogin").addEventListener("submit", async e => {
+      e.preventDefault();
+      try { await CAD.login($("lEmail").value.trim(), $("lSenha").value); await entrarApp(); }
+      catch(err){ toast("E-mail ou senha errados."); }
+    });
+    if (await CAD.sessao()) entrarApp();
+    else { $("app").hidden = true; $("login").hidden = false; $("lEmail").focus(); }
+  })();
+</script>
+</body>
+</html>

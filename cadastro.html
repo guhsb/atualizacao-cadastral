@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Atualizar meus dados · Portal RH Freedom</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  .dois{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+  .tres{display:grid;grid-template-columns:2fr 1fr 1fr;gap:0 10px}
+  @media (max-width:520px){.dois,.tres{grid-template-columns:1fr}}
+  .bloco-tit{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .bloco-tit .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-size:18px;flex:none}
+  .bloco-tit b{font-size:16px;flex:1}
+  .arquivo{display:flex;align-items:center;gap:10px;border:1px dashed var(--ln2);border-radius:12px;padding:10px 12px;background:var(--sf2);cursor:pointer;margin-bottom:10px}
+  .arquivo input{position:absolute;width:1px;height:1px;opacity:0}
+  .arquivo .ic{font-size:20px}
+  .arquivo .t{flex:1;min-width:0}
+  .arquivo .t b{display:block;font-size:13.5px}
+  .arquivo .t span{font-size:12px;color:var(--tx3);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .arquivo.ok{border-style:solid;border-color:rgba(14,159,110,.45);background:var(--verde-s)}
+  .arquivo.ok .t span{color:#067a54}
+  .arquivo:focus-within{outline:2px solid var(--azul);outline-offset:1px}
+  .erro{border-color:var(--vermelho)!important;background:var(--vermelho-s)!important}
+  .msg-erro{font-size:12px;color:#b91c1c;margin-top:4px}
+  .simnao{display:flex;gap:8px;margin-bottom:12px}
+  .simnao button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--ln2);background:var(--sf);font-weight:700;cursor:pointer}
+  .simnao button.on{background:var(--tx);color:#fff;border-color:var(--tx)}
+  .check{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--tx2);cursor:pointer}
+  .check input{width:20px;height:20px;margin-top:1px;flex:none}
+  .ola{font-size:21px;font-weight:800;margin:6px 2px 10px}
+  .barra-envio{position:sticky;bottom:0;background:var(--bg);padding:10px 0 14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="topo"></div>
+
+  <!-- PASSO 1: nome completo -->
+  <div class="card" id="entrada" style="margin-top:10px">
+    <div class="bloco-tit"><div class="ic" style="background:var(--rosa-s)">👤</div><b>Digite seu nome completo</b></div>
+    <p class="muted" style="margin:0 0 12px;font-size:14px">Igual está no seu documento, com todos os sobrenomes.</p>
+    <form id="fNome" novalidate>
+      <div class="campo"><label for="nome">Nome completo</label>
+        <input id="nome" maxlength="120" autocomplete="name" autocapitalize="words" spellcheck="false" placeholder="Ex.: Maria Aparecida da Silva" style="font-size:17px"></div>
+      <button class="botao lar" type="submit">Entrar</button>
+    </form>
+  </div>
+
+  <!-- PASSO 2: formulário -->
+  <div id="passo2" hidden>
+  <div class="ola" id="ola"></div>
+  <div id="situacao"></div>
+
+  <div class="aviso info"><span>🪪</span><div>Mande os dados e uma <b>foto legível</b> (ou PDF) de cada documento. Só você e o RH veem estes arquivos.</div></div>
+
+  <form id="form" novalidate>
+    <!-- RG -->
+    <div class="card">
+      <div class="bloco-tit"><div class="ic" style="background:var(--azul-s)">🪪</div><b>RG</b></div>
+      <div class="dois">
+        <div class="campo"><label for="rgNum">Número do RG</label><input id="rgNum" maxlength="20" autocomplete="off" placeholder="Ex.: 12.345.678-9"></div>
+        <div class="campo"><label for="rgEmissao">Data de emissão</label><input id="rgEmissao" type="date"></div>
+      </div>
+      <div class="dois">
+        <div class="campo"><label for="rgOrgao">Órgão emissor</label><input id="rgOrgao" maxlength="15" placeholder="Ex.: SESP, SSP"></div>
+        <div class="campo"><label for="rgUf">Estado</label><select id="rgUf"></select></div>
+      </div>
+      <label class="arquivo" data-arq="rgFrente"><input type="file" accept="image/*,application/pdf"><span class="ic">📷</span><div class="t"><b>Foto do RG – frente</b><span>Toque para escolher</span></div></label>
+      <label class="arquivo" data-arq="rgVerso"><input type="file" accept="image/*,application/pdf"><span class="ic">📷</span><div class="t"><b>Foto do RG – verso</b><span>Opcional se a foto da frente já mostrar os dois lados</span></div></label>
+    </div>
+
+    <!-- CPF -->
+    <div class="card">
+      <div class="bloco-tit"><div class="ic" style="background:var(--rosa-s)">🔢</div><b>CPF</b></div>
+      <div class="campo"><label for="cpf">Número do CPF</label><input id="cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00"></div>
+      <label class="arquivo" data-arq="cpf"><input type="file" accept="image/*,application/pdf"><span class="ic">📷</span><div class="t"><b>Foto do CPF</b><span>Opcional se o número já aparece no RG ou na CNH</span></div></label>
+    </div>
+
+    <!-- CNH -->
+    <div class="card">
+      <div class="bloco-tit"><div class="ic" style="background:var(--violeta-s)">🚗</div><b>CNH (carteira de motorista)</b></div>
+      <div class="simnao" id="temCnh">
+        <button type="button" data-v="nao" class="on">Não tenho</button>
+        <button type="button" data-v="sim">Tenho CNH</button>
+      </div>
+      <div id="cnhCampos" hidden>
+        <div class="tres">
+          <div class="campo"><label for="cnhNum">Nº de registro</label><input id="cnhNum" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="11 números"></div>
+          <div class="campo"><label for="cnhCat">Categoria</label><select id="cnhCat"><option value="">—</option><option>A</option><option>B</option><option>AB</option><option>C</option><option>AC</option><option>D</option><option>AD</option><option>E</option><option>AE</option></select></div>
+          <div class="campo"><label for="cnhVal">Validade</label><input id="cnhVal" type="date"></div>
+        </div>
+        <label class="arquivo" data-arq="cnh"><input type="file" accept="image/*,application/pdf"><span class="ic">📷</span><div class="t"><b>Foto da CNH ou PDF da CNH digital</b><span>Toque para escolher</span></div></label>
+      </div>
+    </div>
+
+    <!-- Endereço -->
+    <div class="card">
+      <div class="bloco-tit"><div class="ic" style="background:var(--verde-s)">🏠</div><b>Endereço e comprovante de residência</b></div>
+      <div class="dois">
+        <div class="campo"><label for="cep">CEP</label><input id="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000"></div>
+        <div class="campo"><label for="bairro">Bairro</label><input id="bairro" maxlength="60"></div>
+      </div>
+      <div class="tres">
+        <div class="campo"><label for="rua">Rua / avenida</label><input id="rua" maxlength="100" autocomplete="address-line1"></div>
+        <div class="campo"><label for="numero">Número</label><input id="numero" maxlength="10"></div>
+        <div class="campo"><label for="compl">Complemento</label><input id="compl" maxlength="40" placeholder="Ap, casa…"></div>
+      </div>
+      <div class="dois">
+        <div class="campo"><label for="cidade">Cidade</label><input id="cidade" maxlength="60" autocomplete="address-level2"></div>
+        <div class="campo"><label for="uf">Estado</label><select id="uf"></select></div>
+      </div>
+      <label class="arquivo" data-arq="comprovante"><input type="file" accept="image/*,application/pdf"><span class="ic">📄</span><div class="t"><b>Comprovante de residência</b><span>Conta de luz, água, telefone ou internet dos últimos 90 dias</span></div></label>
+      <div class="leg">Se a conta estiver no nome de outra pessoa (pai, cônjuge, dono do imóvel), mande assim mesmo e explique abaixo.</div>
+      <div class="campo" style="margin:10px 0 0"><label for="obs">Observação (opcional)</label><textarea id="obs" maxlength="500" placeholder="Ex.: a conta está no nome da minha mãe."></textarea></div>
+    </div>
+
+    <div class="card">
+      <label class="check"><input type="checkbox" id="declaro"><span>Declaro que as informações e os documentos enviados são verdadeiros e autorizo o RH a usá-los somente para o meu cadastro de funcionário.</span></label>
+    </div>
+
+    <div class="barra-envio"><button class="botao lar" type="submit" id="enviar">Enviar para o RH</button></div>
+  </form>
+  <div style="text-align:center;margin-top:6px"><button class="linkbtn" id="sair">Sair</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="comum.js"></script>
+<script>
+  document.getElementById("topo").innerHTML = topoHTML("Atualização cadastral", "RG, CPF, CNH e comprovante de residência");
+
+  const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+  ["rgUf", "uf"].forEach(id => document.getElementById(id).innerHTML = `<option value="">—</option>` + UFS.map(u => `<option>${u}</option>`).join(""));
+  const $ = id => document.getElementById(id);
+  /* máscaras simples */
+  $("cpf").addEventListener("input", e => { const d = so(e.target.value).slice(0, 11); e.target.value = d.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2"); });
+  $("cep").addEventListener("input", e => { const d = so(e.target.value).slice(0, 8); e.target.value = d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d; });
+  $("cnhNum").addEventListener("input", e => { e.target.value = so(e.target.value).slice(0, 11); });
+
+  /* ---------- tem CNH? ---------- */
+  let temCnh = false;
+  document.querySelectorAll("#temCnh button").forEach(b => b.onclick = () => {
+    temCnh = b.dataset.v === "sim";
+    document.querySelectorAll("#temCnh button").forEach(x => x.classList.toggle("on", x === b));
+    $("cnhCampos").hidden = !temCnh;
+  });
+
+  /* ---------- arquivos ---------- */
+  const MAX_MB = 10;
+  const arquivos = {};   // chave -> File escolhido agora
+  let anteriores = {};   // chave -> {nome, kb} do último envio (dá para manter sem mandar de novo)
+  function desenharArquivo(box){
+    const k = box.dataset.arq, span = box.querySelector(".t span"), ic = box.querySelector(".ic");
+    span.dataset.orig = span.dataset.orig || span.textContent;
+    box.classList.remove("ok");
+    if (arquivos[k]){
+      const f = arquivos[k];
+      box.classList.add("ok"); ic.textContent = "✓";
+      span.textContent = `${f.name} · ${Math.max(1, Math.round(f.size / 1024))} KB · toque para trocar`;
+    } else if (anteriores[k]){
+      box.classList.add("ok"); ic.textContent = "✓";
+      span.textContent = `Já enviado: ${anteriores[k].nome} · toque para trocar`;
+    } else {
+      ic.textContent = k === "comprovante" ? "📄" : "📷";
+      span.textContent = span.dataset.orig;
+    }
+  }
+  document.querySelectorAll(".arquivo").forEach(box => {
+    const input = box.querySelector("input");
+    input.addEventListener("change", () => {
+      const f = input.files[0];
+      limparErro(box);
+      if (f && !/^image\/|^application\/pdf$/.test(f.type)){ toast("Mande foto ou PDF."); input.value = ""; return; }
+      if (f && f.size > MAX_MB * 1024 * 1024){ toast(`Arquivo muito grande (máx. ${MAX_MB} MB). Tire a foto de novo com menos zoom.`); input.value = ""; return; }
+      if (f) arquivos[box.dataset.arq] = f; else delete arquivos[box.dataset.arq];
+      desenharArquivo(box);
+    });
+  });
+
+  /* ---------- erros nos campos ---------- */
+  function marcarErro(el, msg){
+    el.classList.add("erro");
+    const m = document.createElement("div"); m.className = "msg-erro"; m.textContent = msg;
+    const campo = el.closest(".campo");
+    if (campo) campo.appendChild(m); else el.after(m);
+  }
+  function limparErro(el){
+    el.classList.remove("erro");
+    const campo = el.closest(".campo");
+    if (campo) campo.querySelectorAll(".msg-erro").forEach(m => m.remove());
+    else if (el.nextElementSibling && el.nextElementSibling.classList.contains("msg-erro")) el.nextElementSibling.remove();
+  }
+  document.addEventListener("input", e => { if (e.target.closest("#form")) limparErro(e.target); });
+  document.addEventListener("change", e => { if (e.target.closest("#form") && e.target.tagName === "SELECT") limparErro(e.target); });
+  $("declaro").addEventListener("change", () => limparErro($("declaro").closest(".check")));
+
+  /* ---------- PASSO 1: entrar com o nome completo ---------- */
+  let acesso = null; // {nome, id}
+  $("fNome").addEventListener("submit", async e => {
+    e.preventDefault();
+    const nome = $("nome").value.trim().replace(/\s+/g, " ");
+    if (nome.split(" ").length < 2){ toast("Escreva o nome completo, com sobrenome."); return; }
+    let r;
+    try { r = await CAD.entrar(nome); } catch(err){ toast(String(err.message).includes("tentativas") ? err.message : "Sem conexão. Tente de novo."); return; }
+    if (!r){ toast("Nome não encontrado. Escreva igual ao documento ou fale com o RH."); $("nome").select(); return; }
+    acesso = {nome, id: r.pessoa.id};
+    sessionStorage.setItem("cad_nome", nome); // continua dentro se recarregar a página
+    abrirFormulario(r);
+  });
+  $("sair").onclick = () => { sessionStorage.removeItem("cad_nome"); location.reload(); };
+
+  function abrirFormulario({pessoa, ultimo}){
+    $("entrada").hidden = true;
+    $("passo2").hidden = false;
+    $("ola").textContent = `Olá, ${pessoa.nome.split(" ")[0]}!`;
+    const box = $("situacao");
+    box.innerHTML = "";
+    if (ultimo && ultimo.status === "Enviado")   box.innerHTML = `<div class="aviso"><span>⏳</span><div>Você já enviou em <b>${fmtDH(ultimo.criado)}</b>. O RH ainda vai conferir. Se mandar de novo, o envio novo substitui o anterior.</div></div>`;
+    if (ultimo && ultimo.status === "Conferido") box.innerHTML = `<div class="aviso ok"><span>✓</span><div>Seus dados foram conferidos pelo RH em <b>${fmtDH(ultimo.conferido)}</b>. Só envie de novo se algo mudou.</div></div>`;
+    if (ultimo && ultimo.status === "Corrigir")  box.innerHTML = `<div class="aviso ruim"><span>⚠</span><div><b>O RH pediu correção:</b> ${esc(ultimo.motivo)}<br>Preencha abaixo e envie de novo.</div></div>`;
+    // por segurança NÃO volta com os dados enviados antes (quem sabe o nome de alguém não vê RG/CPF/endereço);
+    // só as fotos já enviadas continuam valendo (aparece só o nome do arquivo)
+    if (ultimo){ anteriores = {...(ultimo.arquivos || {})}; anteriores.envioId = ultimo.id; }
+    document.querySelectorAll(".arquivo").forEach(desenharArquivo);
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- PASSO 2: enviar ---------- */
+  let enviando = false;
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (enviando) return;
+    document.querySelectorAll("#form .erro").forEach(x => x.classList.remove("erro"));
+    document.querySelectorAll("#form .msg-erro").forEach(x => x.remove());
+    const erros = [];
+    const exigir = (id, msg, ok = v => v.trim() !== "") => { const el = $(id); if (!ok(el.value)){ marcarErro(el, msg); erros.push(el); } };
+    const temArq = k => !!(arquivos[k] || anteriores[k]);
+    const exigirArq = (k, msg) => { if (!temArq(k)){ const el = document.querySelector(`[data-arq="${k}"]`); marcarErro(el, msg); erros.push(el); } };
+    const agora = new Date();
+    const hojeISO = `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}`;
+
+    exigir("rgNum", "Informe o número do RG.", v => so(v).length >= 5);
+    exigir("rgOrgao", "Informe o órgão emissor.");
+    exigir("rgUf", "Escolha o estado.");
+    exigir("rgEmissao", "Informe uma data válida.", v => v !== "" && v <= hojeISO && v >= "1940-01-01");
+    exigirArq("rgFrente", "Mande a foto da frente do RG.");
+    exigir("cpf", "CPF inválido. Confira os números.", cpfValido);
+    if (temCnh){
+      exigir("cnhNum", "Número da CNH inválido. São os 11 números do registro.", cnhValida);
+      exigir("cnhCat", "Escolha a categoria.");
+      exigir("cnhVal", "Informe a validade.");
+      exigirArq("cnh", "Mande a foto da CNH.");
+    }
+    exigir("cep", "CEP com 8 números.", v => so(v).length === 8);
+    exigir("rua", "Informe a rua.");
+    exigir("numero", "Informe o número (ou S/N).");
+    exigir("bairro", "Informe o bairro.");
+    exigir("cidade", "Informe a cidade.");
+    exigir("uf", "Escolha o estado.");
+    exigirArq("comprovante", "Mande o comprovante de residência.");
+    if (!$("declaro").checked){ const el = $("declaro").closest(".check"); marcarErro(el, "Marque a declaração para enviar."); erros.push(el); }
+
+    if (erros.length){
+      toast(erros.length === 1 ? "Falta 1 item. Veja o que está em vermelho." : `Faltam ${erros.length} itens. Veja o que está em vermelho.`);
+      erros[0].scrollIntoView({behavior:"smooth", block:"center"});
+      return;
+    }
+    if (temCnh && $("cnhVal").value < hojeISO && !confirm("Sua CNH está vencida. Enviar assim mesmo?")) return;
+
+    // arquivos: os escolhidos agora + os do envio anterior que a pessoa manteve
+    const usar = Object.keys(ARQUIVOS).filter(k => !(k === "cnh" && !temCnh));
+    const novos = {}, manter = [];
+    usar.forEach(k => { if (arquivos[k]) novos[k] = arquivos[k]; else if (anteriores[k]) manter.push(k); });
+
+    const botao = $("enviar");
+    enviando = true; botao.disabled = true; botao.textContent = "Enviando…";
+    try {
+      // arquivos "novos" + lista "manter" (fotos do envio anterior que a pessoa não trocou)
+      await CAD.enviar(acesso, {
+        rg: {numero: $("rgNum").value.trim(), orgao: $("rgOrgao").value.trim().toUpperCase(), uf: $("rgUf").value, emissao: $("rgEmissao").value},
+        cpf: $("cpf").value,
+        cnh: temCnh ? {numero: $("cnhNum").value, categoria: $("cnhCat").value, validade: $("cnhVal").value} : null,
+        endereco: {cep: $("cep").value, rua: $("rua").value.trim(), numero: $("numero").value.trim(), complemento: $("compl").value.trim(),
+                   bairro: $("bairro").value.trim(), cidade: $("cidade").value.trim(), uf: $("uf").value},
+        obs: $("obs").value.trim(),
+      }, novos, {deEnvio: anteriores.envioId, chaves: manter});
+      sessionStorage.removeItem("cad_nome");
+      document.querySelector(".wrap").innerHTML = topoHTML("Atualização cadastral", "RG, CPF, CNH e comprovante de residência") + `
+        <div class="card" style="text-align:center;margin-top:20px;padding:28px 18px">
+          <div style="font-size:44px">✅</div>
+          <h2 style="margin:8px 0 6px">Enviado!</h2>
+          <p class="muted" style="margin:0">Seus dados foram para o RH. Se precisar corrigir algo, o RH avisa e você entra de novo com seu nome.</p>
+        </div>`;
+      window.scrollTo(0, 0);
+    } catch(err){
+      const m = String(err.message || "");
+      toast(m.includes("Acesso") ? "Seu acesso foi desativado. Fale com o RH." : m.includes("tentativas") ? m : "Não consegui enviar. Confira a internet e tente de novo.");
+      enviando = false; botao.disabled = false; botao.textContent = "Enviar para o RH";
+    }
+  });
+
+  /* já tinha entrado nesta aba? */
+  (async () => {
+    const n = sessionStorage.getItem("cad_nome");
+    if (!n) return;
+    const r = await CAD.entrar(n).catch(() => null);
+    if (r){ acesso = {nome: n, id: r.pessoa.id}; abrirFormulario(r); } else sessionStorage.removeItem("cad_nome");
+  })();
+</script>
+</body>
+</html>
