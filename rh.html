@@ -397,7 +397,12 @@
     $("fLogin").addEventListener("submit", async e => {
       e.preventDefault();
       try { await CAD.login($("lEmail").value.trim(), $("lSenha").value); await entrarApp(); }
-      catch(err){ toast("E-mail ou senha errados."); }
+      catch(err){
+        const m = String(err && err.message || "");
+        if (/not confirmed/i.test(m)) toast("Este e-mail ainda não foi confirmado. Clique no link que o Supabase mandou para ele.");
+        else if (/invalid login|credentials/i.test(m)) toast("E-mail ou senha errados.");
+        else toast("Não consegui entrar: " + m);
+      }
     });
     if (await CAD.sessao()) entrarApp();
     else { $("app").hidden = true; $("login").hidden = false; $("lEmail").focus(); }
